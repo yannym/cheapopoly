@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, HelpCircle, Home, LogOut, ScrollText, Volume2, VolumeX } from 'lucide-react';
+import { Box, Copy, HelpCircle, Home, LogOut, ScrollText, Volume2, VolumeX } from 'lucide-react';
+import { GAME_ASSETS } from '../game/assets';
 import { SPACES } from '../game/constants';
 import {
   addLog,
@@ -22,10 +23,13 @@ import {
   performToggleMortgage,
   performUseJailCard,
 } from '../game/engine';
+import { feedbackFx } from '../game/feedback';
 import { soundFx } from '../game/sound';
 import { MonopolyGameState, TradeOffer } from '../game/types';
-import { AuctionModal } from './AuctionModal';
+import { useGyroTilt } from '../game/useGyroTilt';
 import { MonopolyBoard } from './MonopolyBoard';
+import { PixelToken } from './PixelToken';
+import { AuctionModal } from './AuctionModal';
 import { PropertyManagerModal } from './PropertyManagerModal';
 import { SpaceDetailModal } from './SpaceDetailModal';
 import { IncomingTradeModal, TradeBuilderModal } from './TradeModals';
@@ -68,6 +72,10 @@ export const GameView: React.FC<Props> = ({
   const [showHelp, setShowHelp] = useState(false);
   const [diceRolling, setDiceRolling] = useState(false);
   const [muted, setMuted] = useState(soundFx.muted);
+  const [pulseMode, setPulseMode] = useState<'go' | 'rent' | null>(null);
+  const [tactileBanner, setTactileBanner] = useState<{ id: string; text: string; tone: 'go' | 'rent' } | null>(null);
+
+  const { tiltX, tiltY, sheenX, sheenY, gyroSupported, gyroActive, toggleGyro } = useGyroTilt();
 
   // Animation states
   const [visualPositions, setVisualPositions] = useState<Record<string, number>>(() => {
@@ -85,6 +93,7 @@ export const GameView: React.FC<Props> = ({
   const prevCashRef = useRef<Record<string, number>>({});
   const prevDiceKeyRef = useRef<string>('');
   const prevCardIdRef = useRef<string | null>(null);
+  const seenLogIdsRef = useRef<Set<string>>(new Set(state.log.map((l) => l.id)));
 
   const activePlayer = getActivePlayer(state);
   const actorId = isLocalMode ? activePlayer?.id || '' : currentUserId;
@@ -105,11 +114,11 @@ export const GameView: React.FC<Props> = ({
     return () => window.clearInterval(interval);
   }, [isLocalMode, state.status, state.currentTurnIndex, state.turnPhase, state.log[0]?.id]);
 
-  // Trigger dice animation whenever any player rolls (including remote moves)
+  // Trigger dice animation + haptic roll whenever any player rolls
   useEffect(() => {
     const diceKey = `${state.dice[0]}-${state.dice[1]}-${state.hasRolled}-${state.log[0]?.id || ''}`;
     if (prevDiceKeyRef.current && prevDiceKeyRef.current !== diceKey && state.hasRolled) {
-      soundFx.roll();
+      feedbackFx.roll();
       setDiceRolling(true);
       const t = window.setTimeout(() => setDiceRolling(false), 360);
       prevDiceKeyRef.current = diceKey;
@@ -118,13 +127,87 @@ export const GameView: React.FC<Props> = ({
     prevDiceKeyRef.current = diceKey;
   }, [state.dice, state.hasRolled, state.log]);
 
-  // Card reveal sound
+  // Card reveal sound & haptic
   useEffect(() => {
     if (state.lastCard?.id && state.lastCard.id !== prevCardIdRef.current) {
       prevCardIdRef.current = state.lastCard.id;
-      soundFx.card();
+      feedbackFx.card();
     }
   }, [state.lastCard]);
+
+  // Haptic + 32-bit SFX + visual pulse for Passing GO and Opponents Paying Rent
+  useEffect(() => {
+    const newEntries = state.log.filter((entry) => !seenLogIdsRef.current.has(entry.id));
+    if (newEntries.length === 0) return;
+
+    newEntries.forEach((e) => seenLogIdsRef.current.add(e.id));
+    if (seenLogIdsRef.current.size > 160) {
+      seenLogIdsRef.current = new Set(state.log.map((l) => l.id));
+    }
+
+    const viewer = !isLocalMode ? getPlayerById(state, currentUserId) : undefined;
+    const humanPlayers = isLocalMode
+      ? state.players.filter((p) => !p.isBot && !p.bankrupt)
+      : viewer
+      ? [viewer]
+      : [];
+
+    let triggered: { text: string; tone: 'go' | 'rent' } | null = null;
+
+    for (const entry of newEntries) {
+      const msg = entry.msg;
+
+      // 1) Opponent paid rent to you (or to a human player in local mode)
+      const paidRentMatch = msg.match(/^(.+?) paid \$(\d+) rent to (.+?) on /);
+      if (paidRentMatch) {
+        const [, payerName, amountStr, recipientName] = paidRentMatch;
+        const recipientIsHuman = humanPlayers.some((hp) => hp.name === recipientName);
+        const payerIsHuman = humanPlayers.some((hp) => hp.name === payerName);
+
+        if (recipientIsHuman && !payerIsHuman) {
+          feedbackFx.rentReceived();
+          triggered = { text: `${payerName} paid you $${amountStr} rent!`, tone: 'rent' };
+          break;
+        }
+        if (payerIsHuman && !recipientIsHuman) {
+          feedbackFx.rentPaid();
+        }
+      }
+
+      // 2) Passed or landed on GO
+      if (msg.includes('passed GO') || msg.includes('landed on GO')) {
+        const goSubject = humanPlayers.find(
+          (hp) => msg.startsWith(`${hp.name} passed GO`) || msg.startsWith(`${hp.name} landed on GO`)
+        );
+        if (goSubject) {
+          feedbackFx.passGo();
+          const amountMatch = msg.match(/\$(\d+)/);
+          const amt = amountMatch ? amountMatch[1] : '200';
+          triggered = { text: `${goSubject.name} passed GO +$${amt}!`, tone: 'go' };
+          break;
+        }
+      }
+
+      // 3) Tax paid by human
+      if (msg.includes(' paid $') && !paidRentMatch) {
+        const paidTaxByHuman = humanPlayers.some((hp) => msg.startsWith(`${hp.name} paid $`));
+        if (paidTaxByHuman) {
+          feedbackFx.rentPaid();
+        }
+      }
+    }
+
+    if (triggered) {
+      setPulseMode(triggered.tone);
+      setTactileBanner({ id: `${Date.now()}`, ...triggered });
+      const pulseTimer = window.setTimeout(() => setPulseMode(null), 750);
+      const bannerTimer = window.setTimeout(() => setTactileBanner(null), 2200);
+      return () => {
+        window.clearTimeout(pulseTimer);
+        window.clearTimeout(bannerTimer);
+      };
+    }
+  }, [state.log, state.players, currentUserId, isLocalMode]);
 
   // Floating cash deltas (+$200, -$150)
   useEffect(() => {
@@ -168,7 +251,7 @@ export const GameView: React.FC<Props> = ({
 
       // Instant snap when sent to Jail
       if (p.inJail && p.position === 10) {
-        soundFx.jail();
+        feedbackFx.jail();
         setVisualPositions((v) => ({ ...v, [p.id]: 10 }));
         continue;
       }
@@ -187,7 +270,7 @@ export const GameView: React.FC<Props> = ({
       setSteppingPlayerId(p.id);
       steps.forEach((tileId, idx) => {
         const timer = window.setTimeout(() => {
-          soundFx.step();
+          feedbackFx.step();
           setVisualPositions((v) => ({ ...v, [p.id]: tileId }));
           if (idx === steps.length - 1) {
             setSteppingPlayerId((curr) => (curr === p.id ? null : curr));
@@ -225,7 +308,7 @@ export const GameView: React.FC<Props> = ({
 
   useEffect(() => {
     if (state.status === 'finished') {
-      soundFx.win();
+      feedbackFx.win();
     }
   }, [state.status]);
 
@@ -236,7 +319,7 @@ export const GameView: React.FC<Props> = ({
 
   const handleBuy = () => {
     if (!isMyTurn || state.turnPhase !== 'action' || !activePlayer) return;
-    soundFx.buy();
+    feedbackFx.buy();
     onUpdateState(performBuyProperty(state, activePlayer.id));
   };
 
@@ -299,10 +382,33 @@ export const GameView: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-dvh w-screen overflow-hidden bg-[#0b141a] text-slate-100 flex flex-col">
-      {/* Compact Header */}
-      <header className="h-11 lg:h-12 shrink-0 bg-[#101c24] border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#0b141a] text-slate-100 flex flex-col">
+      {/* 32-Bit Walnut Tabletop Backdrop */}
+      <img
+        src={GAME_ASSETS.tableWalnut}
+        alt="32-bit dark walnut tabletop"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none fixed inset-0 w-full h-full object-cover opacity-35 pixelated"
+      />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(16,44,36,0.32),rgba(7,14,19,0.86))]" />
+
+      {/* Tactile Pass GO / Rent Collected Floating Liquid Glass Banner */}
+      {tactileBanner && (
+        <div
+          key={tactileBanner.id}
+          className={`animate-pop-in fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide shadow-2xl pointer-events-none border backdrop-blur-xl ${
+            tactileBanner.tone === 'rent'
+              ? 'bg-amber-400/90 border-amber-200 text-slate-950'
+              : 'bg-emerald-500/90 border-emerald-200 text-slate-950'
+          }`}
+        >
+          {tactileBanner.text}
+        </div>
+      )}
+
+      {/* Compact Liquid Glass Header */}
+      <header className="relative z-20 h-11 lg:h-12 shrink-0 liquid-glass border-x-0 border-t-0 px-3 sm:px-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="font-display font-black text-sm sm:text-lg text-white whitespace-nowrap shrink-0">
             Monopoly
           </span>
@@ -317,12 +423,31 @@ export const GameView: React.FC<Props> = ({
               <Copy className="w-3 h-3" />
             </button>
           )}
-          <span className="text-xs text-slate-400 truncate">
-            {activePlayer ? `${activePlayer.emoji} ${activePlayer.name}'s Turn` : ''}
-          </span>
+          {activePlayer && (
+            <span className="flex items-center gap-1.5 text-xs text-slate-200 truncate">
+              <PixelToken tokenId={activePlayer.token} color={activePlayer.color} className="w-4 h-4 shrink-0" />
+              <span className="truncate">{activePlayer.name}&apos;s Turn</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {gyroSupported && (
+            <button
+              type="button"
+              onClick={() => void toggleGyro()}
+              aria-label={gyroActive ? 'Disable 3D gyroscope tilt' : 'Enable 3D gyroscope tilt'}
+              title={gyroActive ? '3D Gyro Tilt Active' : 'Enable 3D Gyro Tilt'}
+              className={`min-w-[36px] min-h-[36px] px-2 rounded-lg flex items-center gap-1 text-[11px] font-bold transition-colors border ${
+                gyroActive
+                  ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-300'
+                  : 'bg-white/10 hover:bg-white/15 border-white/15 text-slate-200'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">3D</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -330,7 +455,7 @@ export const GameView: React.FC<Props> = ({
               setMuted(!muted);
             }}
             aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-            className="min-w-[36px] min-h-[36px] rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-300"
+            className="min-w-[36px] min-h-[36px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -338,7 +463,7 @@ export const GameView: React.FC<Props> = ({
             type="button"
             onClick={() => setShowLog(true)}
             aria-label="Open activity log"
-            className="lg:hidden min-w-[36px] min-h-[36px] rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-300"
+            className="lg:hidden min-w-[36px] min-h-[36px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200"
           >
             <ScrollText className="w-4 h-4" />
           </button>
@@ -346,7 +471,7 @@ export const GameView: React.FC<Props> = ({
             type="button"
             onClick={() => setShowHelp(true)}
             aria-label="Rules and shortcuts"
-            className="min-w-[36px] min-h-[36px] rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-300"
+            className="min-w-[36px] min-h-[36px] rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200"
           >
             <HelpCircle className="w-4 h-4" />
           </button>
@@ -354,7 +479,7 @@ export const GameView: React.FC<Props> = ({
             type="button"
             onClick={onExitGame}
             aria-label="Exit to lobby"
-            className="min-w-[36px] min-h-[36px] px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center gap-1 text-xs font-semibold text-slate-300"
+            className="min-w-[36px] min-h-[36px] px-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 flex items-center gap-1 text-xs font-semibold text-slate-200"
           >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Lobby</span>
@@ -363,7 +488,7 @@ export const GameView: React.FC<Props> = ({
       </header>
 
       {/* Mobile Player Strip */}
-      <div className="lg:hidden h-12 shrink-0 flex items-center gap-1.5 overflow-x-auto px-2 bg-[#091015] border-b border-slate-800/80">
+      <div className="relative z-10 lg:hidden h-12 shrink-0 flex items-center gap-1.5 overflow-x-auto px-2 bg-black/35 backdrop-blur-md border-b border-white/10">
         {state.players.map((p) => {
           const isTurn = activePlayer?.id === p.id && !p.bankrupt;
           const propCount = Object.values(state.properties).filter((pr) => pr.owner === p.id).length;
@@ -373,19 +498,19 @@ export const GameView: React.FC<Props> = ({
               key={p.id}
               className={`relative shrink-0 rounded-lg px-2.5 py-1 border ${
                 p.bankrupt
-                  ? 'opacity-40 bg-slate-900 border-slate-800'
+                  ? 'opacity-40 bg-slate-900/70 border-white/10'
                   : isTurn
-                  ? 'bg-[#172833] border-amber-400'
-                  : 'bg-[#111c24] border-slate-800'
+                  ? 'liquid-glass border-amber-400/80'
+                  : 'bg-white/5 border-white/10'
               }`}
             >
               <div className="flex items-center gap-1 text-[11px] font-bold text-white leading-tight">
-                <span>{p.emoji}</span>
+                <PixelToken tokenId={p.token} color={p.color} className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate max-w-[64px]">{p.name}</span>
                 {p.inJail && <span className="text-[9px] text-rose-400">⛓</span>}
               </div>
               <div className="text-[10px] font-mono-num text-emerald-400 leading-tight">
-                ${p.cash} <span className="text-slate-400">· {propCount}</span>
+                ${p.cash} <span className="text-slate-300">· {propCount}</span>
               </div>
               {deltaObj && (
                 <span
@@ -403,27 +528,39 @@ export const GameView: React.FC<Props> = ({
       </div>
 
       {/* Zero-Scroll Main Tabletop */}
-      <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-1.5 sm:px-5 py-1.5 sm:py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_400px] gap-4 items-center overflow-hidden">
-        {/* Dominant Square Board */}
+      <main className="relative z-10 flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-1.5 sm:px-5 py-1.5 sm:py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_400px] gap-4 items-center overflow-hidden">
+        {/* Dominant 3D Square Board */}
         <div className="h-full min-h-0 flex items-center justify-center overflow-hidden">
           <MonopolyBoard
             state={state}
             visualPositions={visualPositions}
             steppingPlayerId={steppingPlayerId}
             diceRolling={diceRolling}
+            tiltX={tiltX}
+            tiltY={tiltY}
+            sheenX={sheenX}
+            sheenY={sheenY}
+            pulseMode={pulseMode}
             onSelectSpace={(id) => setSelectedSpaceId(id)}
           />
         </div>
 
-        {/* Desktop Sidebar Console */}
+        {/* Desktop Liquid Glass Sidebar Console */}
         <aside className="hidden lg:flex h-full min-h-0 flex-col gap-3 overflow-hidden">
           {/* Turn Action Panel */}
-          <div className="shrink-0 bg-[#132029] border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="shrink-0 liquid-glass rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Current Turn</p>
-                <h2 className="font-display text-lg font-bold text-white">
-                  {activePlayer ? `${activePlayer.emoji} ${activePlayer.name}` : 'Match'}
+                <p className="text-xs text-slate-300 font-medium">Current Turn</p>
+                <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                  {activePlayer ? (
+                    <>
+                      <PixelToken tokenId={activePlayer.token} color={activePlayer.color} className="w-5 h-5" />
+                      <span>{activePlayer.name}</span>
+                    </>
+                  ) : (
+                    'Match'
+                  )}
                 </h2>
               </div>
               {activePlayer && (
@@ -431,7 +568,7 @@ export const GameView: React.FC<Props> = ({
                   <div className={`text-base font-bold ${activePlayer.cash < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
                     ${activePlayer.cash}
                   </div>
-                  <div className="text-[11px] text-slate-400">On: {currentSpace?.shortName}</div>
+                  <div className="text-[11px] text-slate-300">On: {currentSpace?.shortName}</div>
                 </div>
               )}
             </div>
@@ -546,9 +683,9 @@ export const GameView: React.FC<Props> = ({
           </div>
 
           {/* Players Roster */}
-          <div className="shrink-0 bg-[#132029] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
-            <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Players</h3>
-            <div className="divide-y divide-slate-800">
+          <div className="shrink-0 liquid-glass rounded-2xl p-3.5 space-y-1.5">
+            <h3 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Players</h3>
+            <div className="divide-y divide-white/10">
               {state.players.map((p) => {
                 const isTurn = activePlayer?.id === p.id && !p.bankrupt;
                 const propCount = Object.values(state.properties).filter((pr) => pr.owner === p.id).length;
@@ -562,14 +699,14 @@ export const GameView: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-base">{p.emoji}</span>
+                      <PixelToken tokenId={p.token} color={p.color} className="w-5 h-5 shrink-0" />
                       <div className="min-w-0">
                         <div className={`text-xs font-bold truncate ${isTurn ? 'text-amber-300' : 'text-white'}`}>
                           {p.name}
                           {p.inJail && <span className="text-[11px] text-rose-400 font-normal"> · Jail</span>}
                           {p.bankrupt && <span className="text-[11px] text-slate-400 font-normal"> · Out</span>}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono-num">
+                        <div className="text-[10px] text-slate-300 font-mono-num">
                           {propCount} deeds · Net ${netWorth}
                         </div>
                       </div>
@@ -594,11 +731,11 @@ export const GameView: React.FC<Props> = ({
           </div>
 
           {/* Activity Log (internal scroll only) */}
-          <div className="flex-1 min-h-0 bg-[#132029] border border-slate-800 rounded-2xl p-3.5 flex flex-col overflow-hidden">
-            <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mb-1.5">Activity</h3>
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-800/70 pr-1">
+          <div className="flex-1 min-h-0 liquid-glass rounded-2xl p-3.5 flex flex-col overflow-hidden">
+            <h3 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider shrink-0 mb-1.5">Activity</h3>
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/10 pr-1">
               {state.log.slice(0, 20).map((entry) => (
-                <div key={entry.id} className="py-1 text-xs text-slate-300">
+                <div key={entry.id} className="py-1 text-xs text-slate-200">
                   {entry.msg}
                 </div>
               ))}
@@ -607,8 +744,8 @@ export const GameView: React.FC<Props> = ({
         </aside>
       </main>
 
-      {/* Mobile Bottom Action Bar (In-flow shrink-0, zero overlap, >= 44px touch targets) */}
-      <footer className="lg:hidden shrink-0 bg-[#101c24] border-t border-slate-800 px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      {/* Mobile Liquid Glass Bottom Action Bar */}
+      <footer className="relative z-20 lg:hidden shrink-0 liquid-glass border-x-0 border-b-0 px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <div className="max-w-lg mx-auto grid grid-cols-5 gap-1.5">
           {isMyTurn && state.turnPhase === 'pre_roll' && (
             <>
@@ -719,15 +856,15 @@ export const GameView: React.FC<Props> = ({
           state={state}
           playerId={actingPlayer.id}
           onBuild={(sid) => {
-            soundFx.buy();
+            feedbackFx.buy();
             onUpdateState(performBuildHouse(state, actingPlayer.id, sid));
           }}
           onSell={(sid) => {
-            soundFx.cash();
+            feedbackFx.cash();
             onUpdateState(performSellHouse(state, actingPlayer.id, sid));
           }}
           onToggleMortgage={(sid) => {
-            soundFx.cash();
+            feedbackFx.cash();
             onUpdateState(performToggleMortgage(state, actingPlayer.id, sid));
           }}
           onClose={() => setShowProps(false)}
@@ -753,7 +890,7 @@ export const GameView: React.FC<Props> = ({
         trade={state.activeTrade}
         currentUserId={isLocalMode ? state.activeTrade?.toId || '' : currentUserId}
         onAccept={(trade) => {
-          soundFx.cash();
+          feedbackFx.cash();
           onUpdateState(performAcceptTrade(state, trade));
         }}
         onDecline={() => {
@@ -769,7 +906,7 @@ export const GameView: React.FC<Props> = ({
         viewerId={currentUserId}
         isLocalMode={isLocalMode}
         onBid={(bidderId, amt) => {
-          soundFx.cash();
+          feedbackFx.cash();
           onUpdateState(performAuctionBid(state, bidderId, amt));
         }}
         onPass={(bidderId) => onUpdateState(performAuctionPass(state, bidderId))}
@@ -780,13 +917,13 @@ export const GameView: React.FC<Props> = ({
         player={activePlayer}
         onPayFine={() => {
           if (!activePlayer) return;
-          soundFx.cash();
+          feedbackFx.cash();
           setShowJail(false);
           onUpdateState(performPayJailFine(state, activePlayer.id));
         }}
         onUseCard={() => {
           if (!activePlayer) return;
-          soundFx.cash();
+          feedbackFx.cash();
           setShowJail(false);
           onUpdateState(performUseJailCard(state, activePlayer.id));
         }}
@@ -798,7 +935,7 @@ export const GameView: React.FC<Props> = ({
         creditorName={creditorName}
         onConfirm={() => {
           if (!actingPlayer) return;
-          soundFx.jail();
+          feedbackFx.jail();
           setShowBankrupt(false);
           onUpdateState(performBankruptcy(state, actingPlayer.id));
         }}

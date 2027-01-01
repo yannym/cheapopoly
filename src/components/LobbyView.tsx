@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import { Copy, LogIn, LogOut, Plus, Trash2, Users } from 'lucide-react';
+import { GAME_ASSETS } from '../game/assets';
 import { DEFAULT_RULES, TOKENS } from '../game/constants';
 import { HouseRules, MonopolyGameState, PlayerState, TokenOption } from '../game/types';
+import { PixelToken } from './PixelToken';
 
 interface LocalSetupPlayer {
   name: string;
@@ -122,8 +124,16 @@ export const LobbyView: React.FC<Props> = ({
   if (waitingRoom) {
     const isHost = user?.uid === waitingRoom.hostId;
     return (
-      <div className="min-h-dvh bg-[#0b141a] flex items-center justify-center p-4 sm:p-8">
-        <div className="animate-pop-in w-full max-w-lg bg-[#132029] border border-slate-700/80 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
+      <div className="relative min-h-dvh bg-[#0b141a] flex items-center justify-center p-4 sm:p-8 overflow-hidden">
+        <img
+          src={GAME_ASSETS.tableWalnut}
+          alt="32-bit dark walnut tabletop"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none fixed inset-0 w-full h-full object-cover opacity-35 pixelated"
+        />
+        <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(16,44,36,0.34),rgba(7,14,19,0.88))]" />
+
+        <div className="relative z-10 animate-pop-in w-full max-w-lg liquid-glass-strong rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-emerald-400">Online Waiting Room</p>
@@ -134,7 +144,7 @@ export const LobbyView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => void copyInvite(waitingRoom.code)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-2 border border-slate-700 shrink-0"
+              className="min-h-[44px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white flex items-center gap-2 border border-white/15 shrink-0"
             >
               <Copy className="w-4 h-4" />
               Copy Link
@@ -142,15 +152,15 @@ export const LobbyView: React.FC<Props> = ({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-slate-300">
               <span>Players ({waitingRoom.players.length}/6)</span>
               <span>Starting Cash: ${waitingRoom.rules.startingCash}</span>
             </div>
-            <div className="divide-y divide-slate-800 bg-[#0b141a] border border-slate-800 rounded-xl">
+            <div className="divide-y divide-white/10 bg-black/35 border border-white/10 rounded-xl">
               {waitingRoom.players.map((p) => (
                 <div key={p.id} className="px-4 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl">{p.emoji}</span>
+                    <PixelToken tokenId={p.token} color={p.color} className="w-6 h-6 shrink-0" />
                     <div className="text-sm font-bold text-white">
                       {p.name}
                       {p.id === waitingRoom.hostId && (
@@ -199,52 +209,72 @@ export const LobbyView: React.FC<Props> = ({
   }
 
   return (
-    <div className="min-h-dvh bg-[#0b141a] text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800/80 px-4 sm:px-8 h-14 flex items-center justify-between max-w-6xl w-full mx-auto">
-        <span className="font-display text-lg sm:text-2xl font-black tracking-tight text-white whitespace-nowrap shrink-0">
-          Monopoly Tabletop
-        </span>
-        <div className="flex items-center gap-3">
-          {user ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-2 border border-slate-700 whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!authReady || busy}
-              onClick={onGoogleSignIn}
-              className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 flex items-center gap-2 whitespace-nowrap shrink-0"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              Sign In
-            </button>
-          )}
+    <div className="relative min-h-dvh bg-[#0b141a] text-slate-100 flex flex-col">
+      <img
+        src={GAME_ASSETS.tableWalnut}
+        alt="32-bit dark walnut tabletop"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none fixed inset-0 w-full h-full object-cover opacity-35 pixelated"
+      />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(16,44,36,0.34),rgba(7,14,19,0.88))]" />
+
+      <header className="relative z-10 liquid-glass border-x-0 border-t-0">
+        <div className="px-4 sm:px-8 h-14 flex items-center justify-between max-w-6xl w-full mx-auto">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-amber-300/40 bg-emerald-950 shrink-0">
+              <img
+                src={GAME_ASSETS.trophyCrest}
+                alt="Monopoly 32-bit golden crest"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover pixelated"
+              />
+            </div>
+            <span className="font-display text-lg sm:text-2xl font-black tracking-tight text-white whitespace-nowrap shrink-0">
+              Monopoly Tabletop
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {user ? (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="min-h-[40px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-100 flex items-center gap-2 border border-white/15 whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!authReady || busy}
+                onClick={onGoogleSignIn}
+                className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign In
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Intro & House Rules */}
         <section className="lg:col-span-5 space-y-4">
           <div className="space-y-2">
             <h1 className="font-display text-2xl sm:text-4xl font-black text-white leading-tight text-balance">
               Classic Real Estate Trading, Anywhere.
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
               Play live online rooms across iPhone, Android, and desktop, or pass-and-play against smart AI opponents offline. Matches persist automatically even if players leave or go idle.
             </p>
           </div>
 
           {savedLocalGame && savedLocalGame.status === 'playing' && (
-            <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="liquid-glass border-emerald-400/50 rounded-2xl p-4 flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-bold text-emerald-300">Saved Local Match</div>
-                <div className="text-xs text-slate-300 mt-0.5">
+                <div className="text-xs text-slate-200 mt-0.5">
                   {savedLocalGame.players.filter((p) => !p.bankrupt).length} active players
                 </div>
               </div>
@@ -252,7 +282,7 @@ export const LobbyView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onDiscardLocalGame}
-                  className="min-h-[38px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                  className="min-h-[38px] px-3 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-slate-200"
                 >
                   Discard
                 </button>
@@ -267,7 +297,7 @@ export const LobbyView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="bg-[#132029] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="liquid-glass rounded-2xl p-4 space-y-2.5">
             <h2 className="font-display text-base font-bold text-white">Table House Rules</h2>
             <label className="flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-200 cursor-pointer min-h-[32px]">
               <span>Property Auctions on Decline</span>
@@ -312,8 +342,8 @@ export const LobbyView: React.FC<Props> = ({
         </section>
 
         {/* Right: Mode Switcher */}
-        <section className="lg:col-span-7 bg-[#132029] border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0b141a] rounded-xl border border-slate-800">
+        <section className="lg:col-span-7 liquid-glass rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-black/35 rounded-xl border border-white/10">
             <button
               type="button"
               onClick={() => setMode('local')}
@@ -357,8 +387,9 @@ export const LobbyView: React.FC<Props> = ({
                 {localPlayers.map((lp, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#0b141a] border border-slate-800 rounded-xl p-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
+                    className="bg-black/30 border border-white/10 rounded-xl p-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
                   >
+                    <PixelToken tokenId={lp.token.id} color={lp.token.color} className="w-5 h-5 shrink-0 ml-1" />
                     <select
                       value={lp.token.id}
                       onChange={(e) => {
@@ -367,12 +398,12 @@ export const LobbyView: React.FC<Props> = ({
                         copy[idx] = { ...copy[idx], token: tok };
                         setLocalPlayers(copy);
                       }}
-                      className="min-h-[40px] bg-slate-900 border border-slate-700 rounded-lg px-2 text-base"
+                      className="min-h-[40px] bg-slate-900/90 border border-white/15 rounded-lg px-2 text-xs font-semibold text-white"
                       aria-label={`Select token for player ${idx + 1}`}
                     >
                       {TOKENS.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.emoji} {t.label}
+                          {t.label}
                         </option>
                       ))}
                     </select>
@@ -476,13 +507,13 @@ export const LobbyView: React.FC<Props> = ({
                             key={t.id}
                             type="button"
                             onClick={() => setSelectedToken(t)}
-                            className={`min-h-[50px] rounded-xl border flex flex-col items-center justify-center p-1 transition-colors ${
+                            className={`min-h-[54px] rounded-xl border flex flex-col items-center justify-center gap-1 p-1 transition-colors ${
                               active
                                 ? 'bg-emerald-500/20 border-emerald-400 text-white'
-                                : 'bg-[#0b141a] border-slate-800 text-slate-300 hover:border-slate-600'
+                                : 'bg-black/30 border-white/10 text-slate-300 hover:border-white/30'
                             }`}
                           >
-                            <span className="text-lg">{t.emoji}</span>
+                            <PixelToken tokenId={t.id} color={t.color} className="w-5 h-5" />
                             <span className="text-[10px] font-medium truncate max-w-full">{t.label}</span>
                           </button>
                         );

@@ -38,7 +38,7 @@ export const PropertyManagerModal: React.FC<Props> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#132029] border border-slate-700 rounded-2xl p-5 shadow-2xl max-h-[85vh] flex flex-col"
+        className="w-full max-w-lg liquid-glass-strong rounded-2xl p-5 max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-3">

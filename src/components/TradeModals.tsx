@@ -70,7 +70,7 @@ export const TradeBuilderModal: React.FC<BuilderProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#132029] border border-slate-700 rounded-2xl p-5 shadow-2xl max-h-[88vh] overflow-y-auto space-y-4"
+        className="w-full max-w-lg liquid-glass-strong rounded-2xl p-5 max-h-[88vh] overflow-y-auto space-y-4"
       >
         <div className="flex items-center justify-between">
           <h3 className="font-display text-xl font-bold text-white">Propose Trade</h3>
@@ -240,7 +240,7 @@ export const IncomingTradeModal: React.FC<IncomingProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#132029] border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4">
+      <div className="w-full max-w-md liquid-glass-strong rounded-2xl p-5 space-y-4">
         <h3 className="font-display text-xl font-bold text-white">
           Trade Offer from {trade.fromName}
         </h3>

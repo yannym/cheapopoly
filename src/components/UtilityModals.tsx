@@ -1,6 +1,8 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { GAME_ASSETS } from '../game/assets';
 import { MonopolyGameState, PlayerState } from '../game/types';
+import { PixelToken } from './PixelToken';
 
 export const JailModal: React.FC<{
   open: boolean;
@@ -16,7 +18,7 @@ export const JailModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bg-[#132029] border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-sm liquid-glass-strong rounded-2xl p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="font-display text-xl font-bold text-white">Leave Jail</h3>
@@ -67,7 +69,7 @@ export const BankruptModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bg-[#132029] border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-sm liquid-glass-strong rounded-2xl p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="font-display text-xl font-bold text-rose-400">Declare Bankruptcy?</h3>
@@ -109,7 +111,7 @@ export const GameLogModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#132029] border border-slate-700 rounded-2xl p-5 shadow-2xl max-h-[82vh] flex flex-col"
+        className="w-full max-w-md liquid-glass-strong rounded-2xl p-5 max-h-[82vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-3">
@@ -143,7 +145,7 @@ export const HelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ op
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#132029] border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+        className="w-full max-w-md liquid-glass-strong rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -184,12 +186,24 @@ export const WinnerModal: React.FC<{
   const winner = state.players.find((p) => p.id === state.winnerId);
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-[#132029] border border-amber-400/50 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
-        <div className="text-5xl">{winner?.emoji || '🏆'}</div>
+      <div className="w-full max-w-sm liquid-glass-strong border-amber-400/50 rounded-2xl p-6 text-center space-y-4">
+        <div className="mx-auto w-20 h-20 rounded-2xl overflow-hidden border border-amber-300/60 bg-emerald-950 shadow-xl relative flex items-center justify-center">
+          <img
+            src={GAME_ASSETS.trophyCrest}
+            alt="Winner 32-bit golden trophy crest"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover pixelated"
+          />
+          {winner && (
+            <span className="absolute bottom-1 right-1 bg-black/70 rounded-md p-1 border border-white/20">
+              <PixelToken tokenId={winner.token} color={winner.color} className="w-5 h-5" />
+            </span>
+          )}
+        </div>
         <h2 className="font-display text-3xl font-bold text-amber-300">
           {winner ? `${winner.name} Wins!` : 'Match Complete'}
         </h2>
-        <p className="text-sm text-slate-300 font-mono-num">
+        <p className="text-sm text-slate-200 font-mono-num">
           Final Cash: ${winner?.cash ?? 0}
         </p>
         <button

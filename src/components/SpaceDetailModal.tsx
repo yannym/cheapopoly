@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { COLOR_HEX, SPACES } from '../game/constants';
 import { getPlayerById } from '../game/engine';
 import { MonopolyGameState } from '../game/types';
+import { PixelToken } from './PixelToken';
 
 interface Props {
   spaceId: number | null;
@@ -25,7 +26,7 @@ export const SpaceDetailModal: React.FC<Props> = ({ spaceId, state, onClose }) =
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bg-[#132029] border border-slate-700 rounded-2xl overflow-hidden shadow-2xl"
+        className="w-full max-w-sm liquid-glass-strong rounded-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 text-white relative text-center" style={{ backgroundColor: headerBg }}>
@@ -47,8 +48,10 @@ export const SpaceDetailModal: React.FC<Props> = ({ spaceId, state, onClose }) =
         <div className="p-5 space-y-4">
           <div className="text-center text-sm font-semibold">
             {owner ? (
-              <span className="text-emerald-400">
-                Owned by {owner.emoji} {owner.name}
+              <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                <span>Owned by</span>
+                <PixelToken tokenId={owner.token} color={owner.color} className="w-4 h-4" />
+                <span>{owner.name}</span>
                 {prop?.mortgaged ? ' · Mortgaged' : ''}
               </span>
             ) : space.price ? (
