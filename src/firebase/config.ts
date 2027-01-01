@@ -1,13 +1,27 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Force long polling on iOS / Safari WebKit where WebChannel HTTP/2 streams stall.
+const isAppleWebKit =
+  typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (/Safari/.test(navigator.userAgent) && !/Chrome|CriOS|FxiOS|EdgiOS|Android/.test(navigator.userAgent)));
+
+export const db = initializeFirestore(
+  app,
+  isAppleWebKit
+    ? { experimentalForceLongPolling: true, ignoreUndefinedProperties: true }
+    : { experimentalAutoDetectLongPolling: true, ignoreUndefinedProperties: true },
+  firebaseConfig.firestoreDatabaseId
+);
+
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',

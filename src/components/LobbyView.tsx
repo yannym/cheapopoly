@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import { Copy, LogIn, LogOut, Plus, Trash2, Users } from 'lucide-react';
 import { DEFAULT_RULES, TOKENS } from '../game/constants';
@@ -16,6 +16,7 @@ interface Props {
   initialRoomCode: string;
   activeRooms: MonopolyGameState[];
   waitingRoom: MonopolyGameState | null;
+  savedLocalGame: MonopolyGameState | null;
   busy: boolean;
   onGoogleSignIn: () => void;
   onSignOut: () => void;
@@ -25,6 +26,8 @@ interface Props {
   onStartOnlineRoom: () => void;
   onLeaveWaitingRoom: () => void;
   onStartLocalGame: (players: PlayerState[], rules: HouseRules) => void;
+  onResumeLocalGame: () => void;
+  onDiscardLocalGame: () => void;
   onNotify: (msg: string, tone?: 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -34,6 +37,7 @@ export const LobbyView: React.FC<Props> = ({
   initialRoomCode,
   activeRooms,
   waitingRoom,
+  savedLocalGame,
   busy,
   onGoogleSignIn,
   onSignOut,
@@ -43,13 +47,28 @@ export const LobbyView: React.FC<Props> = ({
   onStartOnlineRoom,
   onLeaveWaitingRoom,
   onStartLocalGame,
+  onResumeLocalGame,
+  onDiscardLocalGame,
   onNotify,
 }) => {
-  const [mode, setMode] = useState<'online' | 'local'>(initialRoomCode ? 'online' : 'local');
+  const [mode, setMode] = useState<'online' | 'local'>(initialRoomCode || user ? 'online' : 'local');
   const [playerName, setPlayerName] = useState(user?.displayName?.split(' ')[0] || 'Player 1');
   const [selectedToken, setSelectedToken] = useState<TokenOption>(TOKENS[0]);
   const [joinCode, setJoinCode] = useState(initialRoomCode);
   const [rules, setRules] = useState<HouseRules>(DEFAULT_RULES);
+
+  useEffect(() => {
+    if (user?.displayName) {
+      setPlayerName((prev) => (prev === 'Player 1' ? user.displayName!.split(' ')[0] : prev));
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (initialRoomCode) {
+      setMode('online');
+      setJoinCode(initialRoomCode);
+    }
+  }, [initialRoomCode]);
 
   const [localPlayers, setLocalPlayers] = useState<LocalSetupPlayer[]>([
     { name: 'You', token: TOKENS[0], isBot: false },
@@ -103,22 +122,22 @@ export const LobbyView: React.FC<Props> = ({
   if (waitingRoom) {
     const isHost = user?.uid === waitingRoom.hostId;
     return (
-      <div className="min-h-screen bg-[#0b141a] flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-lg bg-[#132029] border border-slate-700/80 rounded-2xl p-6 space-y-6 shadow-2xl">
-          <div className="flex items-start justify-between gap-4">
+      <div className="min-h-dvh bg-[#0b141a] flex items-center justify-center p-4 sm:p-8">
+        <div className="animate-pop-in w-full max-w-lg bg-[#132029] border border-slate-700/80 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-emerald-400">Online Waiting Room</p>
-              <h1 className="font-display text-3xl font-bold text-white mt-0.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
                 Room <span className="font-mono-num text-amber-300">{waitingRoom.code}</span>
               </h1>
             </div>
             <button
               type="button"
               onClick={() => void copyInvite(waitingRoom.code)}
-              className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-2 border border-slate-700"
+              className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-2 border border-slate-700 shrink-0"
             >
               <Copy className="w-4 h-4" />
-              Copy Invite Link
+              Copy Link
             </button>
           </div>
 
@@ -129,19 +148,17 @@ export const LobbyView: React.FC<Props> = ({
             </div>
             <div className="divide-y divide-slate-800 bg-[#0b141a] border border-slate-800 rounded-xl">
               {waitingRoom.players.map((p) => (
-                <div key={p.id} className="px-4 py-3 flex items-center justify-between">
+                <div key={p.id} className="px-4 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <span className="text-2xl">{p.emoji}</span>
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        {p.name}
-                        {p.id === waitingRoom.hostId && (
-                          <span className="text-xs text-amber-300 font-semibold"> · Host</span>
-                        )}
-                        {p.id === user?.uid && (
-                          <span className="text-xs text-emerald-400 font-semibold"> · You</span>
-                        )}
-                      </div>
+                    <div className="text-sm font-bold text-white">
+                      {p.name}
+                      {p.id === waitingRoom.hostId && (
+                        <span className="text-xs text-amber-300 font-semibold"> · Host</span>
+                      )}
+                      {p.id === user?.uid && (
+                        <span className="text-xs text-emerald-400 font-semibold"> · You</span>
+                      )}
                     </div>
                   </div>
                   <span className="w-3 h-3 rounded-full" style={{ backgroundColor: p.color }} />
@@ -182,10 +199,9 @@ export const LobbyView: React.FC<Props> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#0b141a] text-slate-100 flex flex-col">
-      {/* Slim Header */}
-      <header className="border-b border-slate-800/80 px-4 sm:px-8 h-16 flex items-center justify-between max-w-6xl w-full mx-auto">
-        <span className="font-display text-xl sm:text-2xl font-black tracking-tight text-white whitespace-nowrap shrink-0">
+    <div className="min-h-dvh bg-[#0b141a] text-slate-100 flex flex-col">
+      <header className="border-b border-slate-800/80 px-4 sm:px-8 h-14 flex items-center justify-between max-w-6xl w-full mx-auto">
+        <span className="font-display text-lg sm:text-2xl font-black tracking-tight text-white whitespace-nowrap shrink-0">
           Monopoly Tabletop
         </span>
         <div className="flex items-center gap-3">
@@ -212,23 +228,48 @@ export const LobbyView: React.FC<Props> = ({
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Mode Intro & House Rules */}
-        <section className="lg:col-span-5 space-y-6">
-          <div className="space-y-3">
-            <h1 className="font-display text-3xl sm:text-5xl font-black text-white leading-tight text-balance">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Intro & House Rules */}
+        <section className="lg:col-span-5 space-y-4">
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl sm:text-4xl font-black text-white leading-tight text-balance">
               Classic Real Estate Trading, Anywhere.
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Play cross-platform with friends in live online rooms or pass-and-play against smart AI opponents offline. Full rules included: auctions, even building, mortgages, and multi-property trades.
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Play live online rooms across iPhone, Android, and desktop, or pass-and-play against smart AI opponents offline. Matches persist automatically even if players leave or go idle.
             </p>
           </div>
 
-          {/* House Rules Card */}
-          <div className="bg-[#132029] border border-slate-800 rounded-2xl p-5 space-y-3.5">
-            <h2 className="font-display text-lg font-bold text-white">Table House Rules</h2>
-            <label className="flex items-center justify-between gap-3 text-sm text-slate-200 cursor-pointer min-h-[36px]">
+          {savedLocalGame && savedLocalGame.status === 'playing' && (
+            <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-emerald-300">Saved Local Match</div>
+                <div className="text-xs text-slate-300 mt-0.5">
+                  {savedLocalGame.players.filter((p) => !p.bankrupt).length} active players
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onDiscardLocalGame}
+                  className="min-h-[38px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  onClick={onResumeLocalGame}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950"
+                >
+                  Resume
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-[#132029] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <h2 className="font-display text-base font-bold text-white">Table House Rules</h2>
+            <label className="flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-200 cursor-pointer min-h-[32px]">
               <span>Property Auctions on Decline</span>
               <input
                 type="checkbox"
@@ -237,7 +278,7 @@ export const LobbyView: React.FC<Props> = ({
                 className="w-4 h-4 accent-emerald-500"
               />
             </label>
-            <label className="flex items-center justify-between gap-3 text-sm text-slate-200 cursor-pointer min-h-[36px]">
+            <label className="flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-200 cursor-pointer min-h-[32px]">
               <span>Free Parking Tax Jackpot</span>
               <input
                 type="checkbox"
@@ -246,7 +287,7 @@ export const LobbyView: React.FC<Props> = ({
                 className="w-4 h-4 accent-emerald-500"
               />
             </label>
-            <label className="flex items-center justify-between gap-3 text-sm text-slate-200 cursor-pointer min-h-[36px]">
+            <label className="flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-200 cursor-pointer min-h-[32px]">
               <span>Double Cash ($400) Landing on GO</span>
               <input
                 type="checkbox"
@@ -256,11 +297,11 @@ export const LobbyView: React.FC<Props> = ({
               />
             </label>
             <div className="flex items-center justify-between gap-3 pt-1">
-              <span className="text-sm text-slate-200">Starting Cash</span>
+              <span className="text-xs sm:text-sm text-slate-200">Starting Cash</span>
               <select
                 value={rules.startingCash}
                 onChange={(e) => setRules({ ...rules, startingCash: Number(e.target.value) })}
-                className="bg-[#0b141a] border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-mono-num text-white"
+                className="bg-[#0b141a] border border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono-num text-white"
               >
                 <option value={1000}>$1,000</option>
                 <option value={1500}>$1,500</option>
@@ -270,8 +311,8 @@ export const LobbyView: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* Right: Play Mode Switcher & Room Builder */}
-        <section className="lg:col-span-7 bg-[#132029] border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+        {/* Right: Mode Switcher */}
+        <section className="lg:col-span-7 bg-[#132029] border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl">
           <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0b141a] rounded-xl border border-slate-800">
             <button
               type="button"
@@ -294,7 +335,7 @@ export const LobbyView: React.FC<Props> = ({
           </div>
 
           {mode === 'local' ? (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-300 flex items-center gap-2">
                   <Users className="w-4 h-4 text-emerald-400" />
@@ -316,7 +357,7 @@ export const LobbyView: React.FC<Props> = ({
                 {localPlayers.map((lp, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#0b141a] border border-slate-800 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2"
+                    className="bg-[#0b141a] border border-slate-800 rounded-xl p-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
                   >
                     <select
                       value={lp.token.id}
@@ -326,7 +367,7 @@ export const LobbyView: React.FC<Props> = ({
                         copy[idx] = { ...copy[idx], token: tok };
                         setLocalPlayers(copy);
                       }}
-                      className="min-h-[40px] bg-slate-900 border border-slate-700 rounded-lg px-2 text-lg"
+                      className="min-h-[40px] bg-slate-900 border border-slate-700 rounded-lg px-2 text-base"
                       aria-label={`Select token for player ${idx + 1}`}
                     >
                       {TOKENS.map((t) => (
@@ -346,7 +387,7 @@ export const LobbyView: React.FC<Props> = ({
                         setLocalPlayers(copy);
                       }}
                       placeholder={`Player ${idx + 1}`}
-                      className="flex-1 min-w-[120px] min-h-[40px] bg-slate-900 border border-slate-700 rounded-lg px-3 text-sm text-white"
+                      className="flex-1 min-w-[110px] min-h-[40px] bg-slate-900 border border-slate-700 rounded-lg px-3 text-sm text-white"
                     />
 
                     <button
@@ -388,14 +429,18 @@ export const LobbyView: React.FC<Props> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {!authReady ? (
                 <p className="text-sm text-slate-400 py-6 text-center">Connecting to multiplayer service...</p>
               ) : !user ? (
                 <div className="bg-[#0b141a] border border-slate-800 rounded-xl p-6 text-center space-y-4">
-                  <h3 className="font-display text-xl font-bold text-white">Sign In for Online Rooms</h3>
+                  <h3 className="font-display text-xl font-bold text-white">
+                    {joinCode ? `Sign In to Join Room ${joinCode}` : 'Sign In for Online Rooms'}
+                  </h3>
                   <p className="text-sm text-slate-300">
-                    Sign in with Google to host private 4-letter rooms, sync turns across phones and desktops, and rejoin active matches.
+                    {joinCode
+                      ? 'Continue with Google to automatically enter the room.'
+                      : 'Sign in with Google to host private rooms, sync moves in real time across devices, and rejoin anytime.'}
                   </p>
                   <button
                     type="button"
@@ -409,7 +454,7 @@ export const LobbyView: React.FC<Props> = ({
                 </div>
               ) : (
                 <>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-slate-300">Display Name</label>
                     <input
                       type="text"
@@ -421,7 +466,7 @@ export const LobbyView: React.FC<Props> = ({
                     />
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-slate-300">Select Token</label>
                     <div className="grid grid-cols-4 gap-2">
                       {TOKENS.map((t) => {
@@ -431,14 +476,14 @@ export const LobbyView: React.FC<Props> = ({
                             key={t.id}
                             type="button"
                             onClick={() => setSelectedToken(t)}
-                            className={`min-h-[54px] rounded-xl border flex flex-col items-center justify-center p-1.5 transition-colors ${
+                            className={`min-h-[50px] rounded-xl border flex flex-col items-center justify-center p-1 transition-colors ${
                               active
                                 ? 'bg-emerald-500/20 border-emerald-400 text-white'
                                 : 'bg-[#0b141a] border-slate-800 text-slate-300 hover:border-slate-600'
                             }`}
                           >
-                            <span className="text-xl">{t.emoji}</span>
-                            <span className="text-[11px] font-medium truncate max-w-full">{t.label}</span>
+                            <span className="text-lg">{t.emoji}</span>
+                            <span className="text-[10px] font-medium truncate max-w-full">{t.label}</span>
                           </button>
                         );
                       })}
@@ -478,11 +523,11 @@ export const LobbyView: React.FC<Props> = ({
                   {activeRooms.length > 0 && (
                     <div className="pt-2 border-t border-slate-800 space-y-2">
                       <div className="text-xs font-semibold text-slate-400">Your Active Rooms</div>
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {activeRooms.map((r) => (
                           <div
                             key={r.code}
-                            className="bg-[#0b141a] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between"
+                            className="bg-[#0b141a] border border-slate-800 rounded-xl px-3.5 py-2 flex items-center justify-between"
                           >
                             <div className="text-xs">
                               <span className="font-mono-num font-bold text-amber-300">{r.code}</span>

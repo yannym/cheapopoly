@@ -87,7 +87,7 @@ export async function joinOnlineRoom(
 
   const data = snap.data() as MonopolyGameState;
   if (data.memberIds.includes(user.uid)) {
-    return; // Already a member; subscribe directly
+    return;
   }
 
   if (data.status !== 'waiting') {
@@ -254,6 +254,17 @@ export async function syncOnlineMove(next: MonopolyGameState): Promise<void> {
   }
 }
 
+export async function fetchOnlineRoomOnce(code: string): Promise<MonopolyGameState | null> {
+  const upper = code.toUpperCase();
+  const path = `${COLLECTION}/${upper}`;
+  try {
+    const snap = await getDoc(roomRef(upper));
+    return snap.exists() ? (snap.data() as MonopolyGameState) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 export function subscribeToOnlineRoom(
   code: string,
   onData: (state: MonopolyGameState | null) => void,
@@ -263,6 +274,7 @@ export function subscribeToOnlineRoom(
   const path = `${COLLECTION}/${upper}`;
   return onSnapshot(
     roomRef(upper),
+    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) {
         onData(null);
@@ -287,7 +299,7 @@ export async function listMyActiveRooms(): Promise<MonopolyGameState[]> {
     const q = query(
       collection(db, COLLECTION),
       where('memberIds', 'array-contains', user.uid),
-      limit(8)
+      limit(10)
     );
     const snap = await getDocs(q);
     return snap.docs
