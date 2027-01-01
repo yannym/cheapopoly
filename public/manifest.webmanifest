@@ -1,0 +1,11 @@
+{
+  "name": "Monopoly Tabletop",
+  "short_name": "Monopoly",
+  "description": "Cross-platform multiplayer and solo Monopoly board game with real-time rooms, auctions, and trading.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b141a",
+  "theme_color": "#0f5132",
+  "orientation": "any"
+}

@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "MonopolyRoom": {
+      "title": "MonopolyRoom",
+      "description": "A real-time multiplayer Monopoly game room containing players, board ownership, turn state, active trades/auctions, and house rules.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Uppercase alphanumeric room invite code.",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Current lifecycle status of the room.",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "hostId": {
+          "type": "string",
+          "description": "UID of the room host player.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of player UIDs participating in the room (1 to 6 players)."
+        },
+        "players": {
+          "type": "array",
+          "description": "Bounded list of player state objects (1 to 6 players)."
+        },
+        "playerOrder": {
+          "type": "array",
+          "description": "Ordered list of player UIDs defining turn order (1 to 6)."
+        },
+        "currentTurnIndex": {
+          "type": "integer",
+          "description": "Zero-based index into playerOrder for the active turn."
+        },
+        "dice": {
+          "type": "array",
+          "description": "Two integer values for the most recent dice roll."
+        },
+        "doublesCount": {
+          "type": "integer",
+          "description": "Consecutive doubles rolled on the current turn (0 to 3)."
+        },
+        "hasRolled": {
+          "type": "boolean",
+          "description": "Whether the active player has rolled the dice this sub-turn."
+        },
+        "canRollAgain": {
+          "type": "boolean",
+          "description": "Whether the active player earned an extra roll from doubles."
+        },
+        "turnPhase": {
+          "type": "string",
+          "description": "Current phase of the active turn.",
+          "enum": ["pre_roll", "action", "debt", "auction", "end_turn", "finished"]
+        },
+        "owedToId": {
+          "type": "string",
+          "description": "UID of the creditor player when turnPhase is debt, or null when owed to the bank.",
+          "maxLength": 128
+        },
+        "properties": {
+          "type": "object",
+          "description": "Map of board space IDs to ownership, house count, and mortgage state."
+        },
+        "activeTrade": {
+          "type": "object",
+          "description": "Currently pending trade offer between two players, or null."
+        },
+        "activeAuction": {
+          "type": "object",
+          "description": "Currently active property auction state, or null."
+        },
+        "lastCard": {
+          "type": "object",
+          "description": "Most recently drawn Chance or Community Chest card payload, or null."
+        },
+        "freeParkingPot": {
+          "type": "integer",
+          "description": "Accumulated tax/fine cash for the optional Free Parking Jackpot rule."
+        },
+        "bankHouses": {
+          "type": "integer",
+          "description": "Remaining houses in the bank supply (0 to 32)."
+        },
+        "bankHotels": {
+          "type": "integer",
+          "description": "Remaining hotels in the bank supply (0 to 12)."
+        },
+        "chanceDeck": {
+          "type": "array",
+          "description": "Shuffled Chance deck card indices."
+        },
+        "chestDeck": {
+          "type": "array",
+          "description": "Shuffled Community Chest deck card indices."
+        },
+        "chanceIndex": {
+          "type": "integer",
+          "description": "Current pointer into the Chance deck."
+        },
+        "chestIndex": {
+          "type": "integer",
+          "description": "Current pointer into the Community Chest deck."
+        },
+        "rules": {
+          "type": "object",
+          "description": "Room house rules configuration."
+        },
+        "winnerId": {
+          "type": "string",
+          "description": "UID of the winning player once finished, or null.",
+          "maxLength": 128
+        },
+        "log": {
+          "type": "array",
+          "description": "Bounded recent game event log (max 40 entries)."
+        },
+        "lastToast": {
+          "type": "object",
+          "description": "Most recent event summary for toast notifications, or null."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last room update."
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "hostId",
+        "memberIds",
+        "players",
+        "playerOrder",
+        "currentTurnIndex",
+        "dice",
+        "doublesCount",
+        "hasRolled",
+        "canRollAgain",
+        "turnPhase",
+        "properties",
+        "freeParkingPot",
+        "bankHouses",
+        "bankHotels",
+        "chanceDeck",
+        "chestDeck",
+        "chanceIndex",
+        "chestIndex",
+        "rules",
+        "log",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/monopoly_rooms/{roomCode}": {
+      "schema": {
+        "$ref": "#/entities/MonopolyRoom"
+      },
+      "description": "Publicly joinable waiting rooms and member-private active Monopoly multiplayer match rooms keyed by 4-character room code."
+    }
+  }
+}

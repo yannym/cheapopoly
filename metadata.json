@@ -1,0 +1,6 @@
+{
+  "name": "Monopoly Tabletop",
+  "description": "Cross-platform multiplayer and solo Monopoly board game with real-time rooms, auctions, trading, and full classic rules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
